@@ -1,0 +1,7 @@
+# Example greetd configuration for FoxyCat. Merge the [default_session]
+# section into /etc/greetd/config.toml and keep the distribution's terminal
+# and greetd user configuration as appropriate.
+
+[default_session]
+command = "foxycat-wm --greeter"
+user = "greeter"

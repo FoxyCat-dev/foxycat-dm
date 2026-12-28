@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=FoxyCat
+Name[ja]=FoxyCat
+Comment=Lightweight Wayland desktop
+Comment[ja]=軽量な Wayland デスクトップ
+Exec=foxycat-wm
+DesktopNames=FoxyCat
