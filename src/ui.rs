@@ -19,7 +19,7 @@ use foxycat_ui::iced::keyboard::{Event as KeyboardEvent, Key, key::Named};
 use foxycat_ui::iced::widget::operation;
 use foxycat_ui::iced::widget::{
     Space, button, column, container, image as image_widget, mouse_area, pick_list, row, stack,
-    text, text_input,
+    text,
 };
 use foxycat_ui::iced::{
     self, Alignment, Background, Border, Color, ContentFit, Element, Length, Subscription, Task,
@@ -32,7 +32,7 @@ use foxycat_ui::shell::{
     channel, daemon,
 };
 use foxycat_ui::theme::Theme as FoxyTheme;
-use foxycat_ui::{icons, style, surfaces};
+use foxycat_ui::{components, icons, style, surfaces};
 use tracing::warn;
 
 use crate::accounts::discover_accounts;
@@ -254,34 +254,11 @@ fn pick_list_style(tokens: &FoxyTheme) -> impl Fn(&Theme, pick_list::Status) -> 
 }
 
 fn banner<'a>(
-    tokens: &FoxyTheme,
+    tokens: &'a FoxyTheme,
     message: impl Into<String>,
     color: foxycat_ui::theme::Color,
 ) -> Element<'a, Message> {
-    let tokens = tokens.clone();
-    let message = message.into();
-    container(
-        text(message)
-            .size(tokens.typography.font_size_body)
-            .style(move |_| style::colored_text_style(color)),
-    )
-    .padding(tokens.spacing.small)
-    .width(Length::Fill)
-    .style(move |_| iced::widget::container::Style {
-        text_color: None,
-        background: Some(Background::Color(style::to_iced_color(style::mix(
-            tokens.colors.surface,
-            color,
-            0.16,
-        )))),
-        border: Border {
-            color: Color::TRANSPARENT,
-            width: 0.0,
-            radius: tokens.radii.small.into(),
-        },
-        ..Default::default()
-    })
-    .into()
+    components::banner(tokens, message, color).into()
 }
 
 pub fn default_background_rgba(width: u32, height: u32, tokens: &FoxyTheme) -> Vec<u8> {
@@ -805,11 +782,13 @@ impl DmApp {
                 .align_y(Alignment::Center)
                 .into(),
         );
-        let surface_tokens = tokens.clone();
-        container(column(content).spacing(spacing.xs).align_x(Alignment::End))
-            .padding(spacing.medium)
-            .style(move |_| style::surface(&surface_tokens))
-            .into()
+        components::card(
+            tokens,
+            column(content).spacing(spacing.xs).align_x(Alignment::End),
+        )
+        .padding(spacing.medium)
+        .width(Length::Shrink)
+        .into()
     }
 
     fn card_view(&self) -> Element<'_, Message> {
@@ -927,18 +906,15 @@ impl DmApp {
                         .style(move |_| style::muted_text_style(tokens))
                         .into(),
                 );
-                let input_tokens = tokens.clone();
                 let on_input = editable.then_some(Message::UsernameChanged);
                 let on_submit = editable.then_some(Message::SignIn);
                 children.push(
-                    text_input(
+                    components::text_input(
+                        tokens,
                         self.strings.username_placeholder,
                         &self.model.manual_username,
                     )
                     .id(self.username_input_id.clone())
-                    .width(Length::Fill)
-                    .padding([6.0, 8.0])
-                    .style(move |_, status| style::text_input(&input_tokens, status))
                     .on_input_maybe(on_input)
                     .on_submit_maybe(on_submit)
                     .into(),
@@ -949,13 +925,10 @@ impl DmApp {
                 Phase::Idle => {
                     let can_sign_in = self.model.selected_username().is_some()
                         && self.model.current_session().is_some();
-                    let sign_in_tokens = tokens.clone();
                     children.push(
-                        button(text(self.strings.sign_in).size(size_body))
+                        components::primary_button(tokens, self.strings.sign_in, Message::SignIn)
                             .on_press_maybe(can_sign_in.then_some(Message::SignIn))
-                            .padding([6.0, 12.0])
                             .width(Length::Fill)
-                            .style(move |_, status| style::primary_button(&sign_in_tokens, status))
                             .into(),
                     );
                 }
@@ -966,47 +939,43 @@ impl DmApp {
                             .style(move |_| style::muted_text_style(tokens))
                             .into(),
                     );
-                    let cancel_tokens = tokens.clone();
                     children.push(
-                        button(text(self.strings.cancel).size(size_body))
-                            .on_press(Message::CancelAuth)
-                            .padding([6.0, 12.0])
-                            .width(Length::Fill)
-                            .style(move |_, status| style::secondary_button(&cancel_tokens, status))
-                            .into(),
+                        components::secondary_button(
+                            tokens,
+                            self.strings.cancel,
+                            Message::CancelAuth,
+                        )
+                        .width(Length::Fill)
+                        .into(),
                     );
                 }
                 Phase::Prompt(prompt) if prompt.kind.requires_input() => {
                     children.push(text(prompt.message.clone()).size(size_body).into());
-                    let input_tokens = tokens.clone();
                     let placeholder = match prompt.kind {
                         PromptKind::Secret => self.strings.secret_placeholder,
                         PromptKind::Visible => self.strings.visible_placeholder,
                         PromptKind::Info | PromptKind::Error => "",
                     };
                     children.push(
-                        text_input(placeholder, &self.model.input)
+                        components::text_input(tokens, placeholder, &self.model.input)
                             .id(self.prompt_input_id.clone())
                             .secure(prompt.kind == PromptKind::Secret)
-                            .width(Length::Fill)
-                            .padding([6.0, 8.0])
-                            .style(move |_, status| style::text_input(&input_tokens, status))
                             .on_input(Message::PromptChanged)
                             .on_submit(Message::PromptSubmit)
                             .into(),
                     );
-                    let cancel_tokens = tokens.clone();
-                    let submit_tokens = tokens.clone();
-                    let cancel = button(text(self.strings.cancel).size(size_body))
-                        .on_press(Message::CancelAuth)
-                        .padding([6.0, 12.0])
-                        .width(Length::Fill)
-                        .style(move |_, status| style::secondary_button(&cancel_tokens, status));
-                    let submit = button(text(self.strings.submit).size(size_body))
-                        .on_press(Message::PromptSubmit)
-                        .padding([6.0, 12.0])
-                        .width(Length::Fill)
-                        .style(move |_, status| style::primary_button(&submit_tokens, status));
+                    let cancel = components::secondary_button(
+                        tokens,
+                        self.strings.cancel,
+                        Message::CancelAuth,
+                    )
+                    .width(Length::Fill);
+                    let submit = components::primary_button(
+                        tokens,
+                        self.strings.submit,
+                        Message::PromptSubmit,
+                    )
+                    .width(Length::Fill);
                     children.push(row![cancel, submit].spacing(spacing.small).into());
                 }
                 Phase::Prompt(prompt) => {
@@ -1021,18 +990,18 @@ impl DmApp {
                             .style(move |_| style::colored_text_style(color))
                             .into(),
                     );
-                    let cancel_tokens = tokens.clone();
-                    let continue_tokens = tokens.clone();
-                    let cancel = button(text(self.strings.cancel).size(size_body))
-                        .on_press(Message::CancelAuth)
-                        .padding([6.0, 12.0])
-                        .width(Length::Fill)
-                        .style(move |_, status| style::secondary_button(&cancel_tokens, status));
-                    let proceed = button(text(self.strings.continue_action).size(size_body))
-                        .on_press(Message::ContinuePrompt)
-                        .padding([6.0, 12.0])
-                        .width(Length::Fill)
-                        .style(move |_, status| style::primary_button(&continue_tokens, status));
+                    let cancel = components::secondary_button(
+                        tokens,
+                        self.strings.cancel,
+                        Message::CancelAuth,
+                    )
+                    .width(Length::Fill);
+                    let proceed = components::primary_button(
+                        tokens,
+                        self.strings.continue_action,
+                        Message::ContinuePrompt,
+                    )
+                    .width(Length::Fill);
                     children.push(row![cancel, proceed].spacing(spacing.small).into());
                 }
                 Phase::Starting => {
@@ -1048,12 +1017,12 @@ impl DmApp {
             }
         }
 
-        let surface_tokens = tokens.clone();
-        container(column(children).spacing(spacing.medium).width(Length::Fill))
-            .padding(tokens.spacing.xl)
-            .width(Length::Fixed(440.0))
-            .style(move |_| style::surface(&surface_tokens))
-            .into()
+        components::card(
+            tokens,
+            column(children).spacing(spacing.medium).width(Length::Fill),
+        )
+        .width(Length::Fixed(440.0))
+        .into()
     }
 
     fn power_confirm_view(&self) -> Element<'_, Message> {
@@ -1067,21 +1036,14 @@ impl DmApp {
             PowerAction::Restart => self.strings.restart_confirm,
             PowerAction::Suspend => self.strings.suspend_confirm,
         };
-        let cancel_tokens = tokens.clone();
-        let confirm_tokens = tokens.clone();
-        let cancel = button(text(self.strings.back_action).size(tokens.typography.font_size_body))
-            .on_press(Message::CancelPower)
-            .padding([6.0, 12.0])
-            .width(Length::Fill)
-            .style(move |_, status| style::secondary_button(&cancel_tokens, status));
+        let cancel =
+            components::secondary_button(tokens, self.strings.back_action, Message::CancelPower)
+                .width(Length::Fill);
         let confirm =
-            button(text(self.strings.confirm_action).size(tokens.typography.font_size_body))
-                .on_press(Message::ConfirmPower)
-                .padding([6.0, 12.0])
-                .width(Length::Fill)
-                .style(move |_, status| style::primary_button(&confirm_tokens, status));
-        let surface_tokens = tokens.clone();
-        let card = container(
+            components::primary_button(tokens, self.strings.confirm_action, Message::ConfirmPower)
+                .width(Length::Fill);
+        let card = components::card(
+            tokens,
             column![
                 text(title).size(tokens.typography.font_size_large),
                 row![cancel, confirm].spacing(spacing.small),
@@ -1089,9 +1051,7 @@ impl DmApp {
             .spacing(spacing.medium)
             .width(Length::Fill),
         )
-        .padding(tokens.spacing.xl)
-        .width(Length::Fixed(380.0))
-        .style(move |_| style::surface(&surface_tokens));
+        .width(Length::Fixed(380.0));
         let scrim = container(
             container(card)
                 .width(Length::Fill)
