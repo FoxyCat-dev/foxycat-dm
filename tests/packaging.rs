@@ -38,6 +38,7 @@ fn parse_desktop_entry(text: &str) -> HashMap<String, String> {
 fn packaging_sources_match_contract() {
     let desktop = fs::read_to_string(repo_path("packaging/foxycat.desktop")).unwrap();
     let entry = parse_desktop_entry(&desktop);
+    assert_eq!(entry.get("Type").map(String::as_str), Some("Application"));
     assert_eq!(entry.get("Name").map(String::as_str), Some("FoxyCat"));
     assert!(entry.get("Name[ja]").is_some_and(|name| !name.is_empty()));
     assert!(entry.get("Comment").is_some_and(|value| !value.is_empty()));
