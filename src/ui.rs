@@ -242,12 +242,12 @@ fn pick_list_style(tokens: &FoxyTheme) -> impl Fn(&Theme, pick_list::Status) -> 
         pick_list::Style {
             text_color: style::to_iced_color(colors.text),
             placeholder_color: style::to_iced_color(colors.text_muted),
-            handle_color: style::to_iced_color(colors.primary),
+            handle_color: style::to_iced_color(colors.text_muted),
             background: Background::Color(style::to_iced_color(background)),
             border: Border {
-                color: style::to_iced_color(colors.border),
+                color: style::to_iced_color(style::mix(colors.background, colors.border, 0.26)),
                 width: 1.0,
-                radius: tokens.radii.medium.into(),
+                radius: tokens.radii.small.into(),
             },
         }
     }
@@ -272,11 +272,11 @@ fn banner<'a>(
         background: Some(Background::Color(style::to_iced_color(style::mix(
             tokens.colors.surface,
             color,
-            0.18,
+            0.16,
         )))),
         border: Border {
-            color: style::to_iced_color(style::mix(tokens.colors.border, color, 0.4)),
-            width: 1.0,
+            color: Color::TRANSPARENT,
+            width: 0.0,
             radius: tokens.radii.small.into(),
         },
         ..Default::default()
@@ -756,7 +756,7 @@ impl DmApp {
         buttons.push(
             button(shutdown_content)
                 .on_press_maybe(enabled.then_some(Message::RequestPower(PowerAction::Shutdown)))
-                .padding([spacing.xs, spacing.small])
+                .padding([6.0, 10.0])
                 .style(move |_, status| style::secondary_button(&shutdown_tokens, status))
                 .into(),
         );
@@ -773,7 +773,7 @@ impl DmApp {
         buttons.push(
             button(restart_content)
                 .on_press_maybe(enabled.then_some(Message::RequestPower(PowerAction::Restart)))
-                .padding([spacing.xs, spacing.small])
+                .padding([6.0, 10.0])
                 .style(move |_, status| style::secondary_button(&restart_tokens, status))
                 .into(),
         );
@@ -790,7 +790,7 @@ impl DmApp {
         buttons.push(
             button(suspend_content)
                 .on_press_maybe(enabled.then_some(Message::RequestPower(PowerAction::Suspend)))
-                .padding([spacing.xs, spacing.small])
+                .padding([6.0, 10.0])
                 .style(move |_, status| style::secondary_button(&suspend_tokens, status))
                 .into(),
         );
@@ -807,7 +807,7 @@ impl DmApp {
         );
         let surface_tokens = tokens.clone();
         container(column(content).spacing(spacing.xs).align_x(Alignment::End))
-            .padding(spacing.small)
+            .padding(spacing.medium)
             .style(move |_| style::surface(&surface_tokens))
             .into()
     }
@@ -842,7 +842,7 @@ impl DmApp {
             children.push(
                 button(text(self.strings.retry).size(size_body))
                     .on_press(Message::RetryConnection)
-                    .padding([spacing.small, spacing.medium])
+                    .padding([6.0, 12.0])
                     .width(Length::Fill)
                     .style(move |_, status| style::primary_button(&retry_tokens, status))
                     .into(),
@@ -937,7 +937,7 @@ impl DmApp {
                     )
                     .id(self.username_input_id.clone())
                     .width(Length::Fill)
-                    .padding(spacing.small)
+                    .padding([6.0, 8.0])
                     .style(move |_, status| style::text_input(&input_tokens, status))
                     .on_input_maybe(on_input)
                     .on_submit_maybe(on_submit)
@@ -953,7 +953,7 @@ impl DmApp {
                     children.push(
                         button(text(self.strings.sign_in).size(size_body))
                             .on_press_maybe(can_sign_in.then_some(Message::SignIn))
-                            .padding([spacing.small, spacing.medium])
+                            .padding([6.0, 12.0])
                             .width(Length::Fill)
                             .style(move |_, status| style::primary_button(&sign_in_tokens, status))
                             .into(),
@@ -970,7 +970,7 @@ impl DmApp {
                     children.push(
                         button(text(self.strings.cancel).size(size_body))
                             .on_press(Message::CancelAuth)
-                            .padding([spacing.small, spacing.medium])
+                            .padding([6.0, 12.0])
                             .width(Length::Fill)
                             .style(move |_, status| style::secondary_button(&cancel_tokens, status))
                             .into(),
@@ -989,7 +989,7 @@ impl DmApp {
                             .id(self.prompt_input_id.clone())
                             .secure(prompt.kind == PromptKind::Secret)
                             .width(Length::Fill)
-                            .padding(spacing.small)
+                            .padding([6.0, 8.0])
                             .style(move |_, status| style::text_input(&input_tokens, status))
                             .on_input(Message::PromptChanged)
                             .on_submit(Message::PromptSubmit)
@@ -999,12 +999,12 @@ impl DmApp {
                     let submit_tokens = tokens.clone();
                     let cancel = button(text(self.strings.cancel).size(size_body))
                         .on_press(Message::CancelAuth)
-                        .padding([spacing.small, spacing.medium])
+                        .padding([6.0, 12.0])
                         .width(Length::Fill)
                         .style(move |_, status| style::secondary_button(&cancel_tokens, status));
                     let submit = button(text(self.strings.submit).size(size_body))
                         .on_press(Message::PromptSubmit)
-                        .padding([spacing.small, spacing.medium])
+                        .padding([6.0, 12.0])
                         .width(Length::Fill)
                         .style(move |_, status| style::primary_button(&submit_tokens, status));
                     children.push(row![cancel, submit].spacing(spacing.small).into());
@@ -1025,12 +1025,12 @@ impl DmApp {
                     let continue_tokens = tokens.clone();
                     let cancel = button(text(self.strings.cancel).size(size_body))
                         .on_press(Message::CancelAuth)
-                        .padding([spacing.small, spacing.medium])
+                        .padding([6.0, 12.0])
                         .width(Length::Fill)
                         .style(move |_, status| style::secondary_button(&cancel_tokens, status));
                     let proceed = button(text(self.strings.continue_action).size(size_body))
                         .on_press(Message::ContinuePrompt)
-                        .padding([spacing.small, spacing.medium])
+                        .padding([6.0, 12.0])
                         .width(Length::Fill)
                         .style(move |_, status| style::primary_button(&continue_tokens, status));
                     children.push(row![cancel, proceed].spacing(spacing.small).into());
@@ -1050,7 +1050,7 @@ impl DmApp {
 
         let surface_tokens = tokens.clone();
         container(column(children).spacing(spacing.medium).width(Length::Fill))
-            .padding(spacing.large)
+            .padding(tokens.spacing.xl)
             .width(Length::Fixed(440.0))
             .style(move |_| style::surface(&surface_tokens))
             .into()
@@ -1071,13 +1071,13 @@ impl DmApp {
         let confirm_tokens = tokens.clone();
         let cancel = button(text(self.strings.back_action).size(tokens.typography.font_size_body))
             .on_press(Message::CancelPower)
-            .padding([spacing.small, spacing.medium])
+            .padding([6.0, 12.0])
             .width(Length::Fill)
             .style(move |_, status| style::secondary_button(&cancel_tokens, status));
         let confirm =
             button(text(self.strings.confirm_action).size(tokens.typography.font_size_body))
                 .on_press(Message::ConfirmPower)
-                .padding([spacing.small, spacing.medium])
+                .padding([6.0, 12.0])
                 .width(Length::Fill)
                 .style(move |_, status| style::primary_button(&confirm_tokens, status));
         let surface_tokens = tokens.clone();
@@ -1089,7 +1089,7 @@ impl DmApp {
             .spacing(spacing.medium)
             .width(Length::Fill),
         )
-        .padding(spacing.large)
+        .padding(tokens.spacing.xl)
         .width(Length::Fixed(380.0))
         .style(move |_| style::surface(&surface_tokens));
         let scrim = container(
