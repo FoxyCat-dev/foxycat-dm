@@ -326,15 +326,24 @@ fn load_background(config: &DmConfig, tokens: &FoxyTheme) -> image_widget::Handl
     )
 }
 
+fn changed_clock(last: &DateSnapshot, current: DateSnapshot) -> Option<DateSnapshot> {
+    (current != *last).then_some(current)
+}
+
 fn spawn_clock(sender: UnboundedSender<DateSnapshot>, locale: Locale) {
     let _ = std::thread::Builder::new()
         .name("foxycat-dm-clock".to_owned())
         .spawn(move || {
+            let mut last = now_datetime(locale);
             loop {
-                if sender.unbounded_send(now_datetime(locale)).is_err() {
-                    break;
-                }
                 std::thread::sleep(Duration::from_secs(1));
+                let current = now_datetime(locale);
+                if let Some(next) = changed_clock(&last, current) {
+                    last = next.clone();
+                    if sender.unbounded_send(next).is_err() {
+                        break;
+                    }
+                }
             }
         });
 }
@@ -1380,6 +1389,25 @@ mod tests {
         assert_eq!(
             interactive.keyboard_interactivity,
             KeyboardInteractivity::Exclusive
+        );
+    }
+
+    /// REQ: FR-DM-018 — the clock subscription only emits when displayed text
+    /// changes, avoiding idle full-surface redraws every second.
+    #[test]
+    fn clock_only_emits_when_displayed_text_changes() {
+        let first = DateSnapshot {
+            time: "12:34".to_owned(),
+            date: "Monday, December 28, 2026".to_owned(),
+        };
+        assert_eq!(changed_clock(&first, first.clone()), None);
+        let next_minute = DateSnapshot {
+            time: "12:35".to_owned(),
+            date: first.date.clone(),
+        };
+        assert_eq!(
+            changed_clock(&first, next_minute.clone()),
+            Some(next_minute)
         );
     }
 
