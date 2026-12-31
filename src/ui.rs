@@ -949,6 +949,14 @@ impl DmApp {
                         .into(),
                     );
                 }
+                Phase::Cancelling => {
+                    children.push(
+                        text(self.strings.waiting_for_greetd)
+                            .size(size_body)
+                            .style(move |_| style::muted_text_style(tokens))
+                            .into(),
+                    );
+                }
                 Phase::Prompt(prompt) if prompt.kind.requires_input() => {
                     children.push(text(prompt.message.clone()).size(size_body).into());
                     let placeholder = match prompt.kind {

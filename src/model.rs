@@ -44,6 +44,9 @@ pub enum Phase {
     AwaitingCreate,
     Prompt(Prompt),
     AwaitingPost,
+    /// Reset after an auth/config error: `cancel_session` was sent to clear
+    /// greetd's configuring-session slot, and its reply is being drained.
+    Cancelling,
     Starting,
     Finished,
 }
@@ -133,7 +136,10 @@ impl LoginModel {
     }
 
     pub fn selection_editable(&self) -> bool {
-        !matches!(self.phase, Phase::Starting | Phase::Finished)
+        !matches!(
+            self.phase,
+            Phase::Cancelling | Phase::Starting | Phase::Finished
+        )
     }
 
     pub fn clear_input(&mut self) {
@@ -195,6 +201,7 @@ impl LoginModel {
             | Phase::Disconnected(_)
             | Phase::AwaitingCreate
             | Phase::AwaitingPost
+            | Phase::Cancelling
             | Phase::Starting
             | Phase::Finished => Vec::new(),
         }
@@ -216,6 +223,10 @@ impl LoginModel {
 
     /// Cancels a pending authentication flow and returns to the login screen.
     pub fn cancel(&mut self) -> Vec<LoginAction> {
+        if matches!(self.phase, Phase::Cancelling) {
+            self.clear_input();
+            return Vec::new();
+        }
         let actions = if self.is_pending_auth() {
             vec![LoginAction::Send(Request::CancelSession)]
         } else {
@@ -327,10 +338,35 @@ impl LoginModel {
                 if matches!(self.phase, Phase::Finished) {
                     return Vec::new();
                 }
-                self.phase = Phase::Idle;
+                if matches!(self.phase, Phase::Cancelling) {
+                    // Drain the reply to the cleanup cancel_session; keep the
+                    // original authentication error for the user.
+                    self.phase = Phase::Idle;
+                    return Vec::new();
+                }
+                if matches!(self.phase, Phase::Starting) {
+                    // A start_session error already consumed greetd's
+                    // configuring slot in Context::start; no cancel needed.
+                    self.phase = Phase::Idle;
+                    self.clear_input();
+                    self.error = Some(description);
+                    return Vec::new();
+                }
+                if matches!(
+                    self.phase,
+                    Phase::Idle | Phase::Connecting | Phase::Disconnected(_)
+                ) {
+                    self.error = Some(description);
+                    return Vec::new();
+                }
+                // create_session/post_auth_message_response errors (including
+                // a wrong password) leave greetd's configuring slot occupied.
+                // cancel_session clears it so the next sign-in attempt is not
+                // rejected with "a session is already being configured".
+                self.phase = Phase::Cancelling;
                 self.clear_input();
                 self.error = Some(description);
-                Vec::new()
+                vec![LoginAction::Send(Request::CancelSession)]
             }
             Response::Success => {
                 if matches!(self.phase, Phase::AwaitingCreate | Phase::AwaitingPost) {
@@ -356,6 +392,10 @@ impl LoginModel {
                 } else if matches!(self.phase, Phase::Starting) {
                     self.phase = Phase::Finished;
                     vec![LoginAction::ExitSuccess]
+                } else if matches!(self.phase, Phase::Cancelling) {
+                    // Cleanup cancel_session succeeded.
+                    self.phase = Phase::Idle;
+                    Vec::new()
                 } else {
                     Vec::new()
                 }
@@ -523,8 +563,9 @@ mod tests {
         ));
     }
 
-    /// REQ: FR-DM-010 — auth errors clear secrets, keep the selected
-    /// account/session and allow retrying without restarting.
+    /// REQ: FR-DM-010 — auth/config errors clear secrets, keep the selected
+    /// account/session, cancel greetd's configuring-session slot, drain the
+    /// cleanup reply, and allow retrying without restarting the greeter.
     #[test]
     fn auth_and_generic_errors_return_to_idle_with_retry() {
         let mut model = login_model();
@@ -539,9 +580,22 @@ mod tests {
             error_type: ErrorType::AuthError,
             description: "Wrong password".to_owned(),
         });
+        assert_eq!(actions, vec![LoginAction::Send(Request::CancelSession)]);
+        assert_eq!(model.phase, Phase::Cancelling);
+        assert!(model.input.is_empty());
+        assert_eq!(model.error.as_deref(), Some("Wrong password"));
+        assert!(!model.selection_editable());
+        assert!(model.submit().is_empty());
+
+        // greetd replies to the cleanup cancel_session with either Success or
+        // an Error (for a failed auth worker that already exited). Either way
+        // the original error stays visible and the model becomes retryable.
+        let actions = model.on_response(Response::Error {
+            error_type: ErrorType::Error,
+            description: "a session is already being configured".to_owned(),
+        });
         assert!(actions.is_empty());
         assert_eq!(model.phase, Phase::Idle);
-        assert!(model.input.is_empty());
         assert_eq!(model.error.as_deref(), Some("Wrong password"));
         assert_eq!(
             model.user_selection,
@@ -555,16 +609,24 @@ mod tests {
             })]
         );
 
-        model.on_response(Response::Error {
+        // A generic error during create_session also cancels and drains; a
+        // Success reply from the cleanup cancel returns to idle cleanly.
+        let actions = model.on_response(Response::Error {
             error_type: ErrorType::Error,
             description: "Session service unavailable".to_owned(),
         });
+        assert_eq!(actions, vec![LoginAction::Send(Request::CancelSession)]);
+        assert_eq!(model.phase, Phase::Cancelling);
+        // Cancel/selection changes during the cleanup drain are ignored so
+        // the cleanup reply stays paired with the cancel request.
+        assert!(model.cancel().is_empty());
+        assert_eq!(model.phase, Phase::Cancelling);
+        assert!(model.on_response(Response::Success).is_empty());
         assert_eq!(model.phase, Phase::Idle);
         assert_eq!(model.error.as_deref(), Some("Session service unavailable"));
-        assert!(
-            model
-                .select_user(UserSelection::Account("alice".to_owned()))
-                .is_empty()
+        assert_eq!(
+            model.select_user(UserSelection::Account("alice".to_owned())),
+            Vec::new()
         );
         assert_eq!(
             model.user_selection,
